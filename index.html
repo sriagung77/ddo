@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, orientation=landscape">
+    <title>MotoTech Racer: Cockpit Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Roboto:wght@400;700&display=swap');
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            overflow: hidden;
+            background-color: #0f172a;
+            touch-action: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+
+        .font-tech { font-family: 'Orbitron', sans-serif; }
+
+        /* Mobile Landscape Lock */
+        @media screen and (orientation: portrait) {
+            #orientation-lock { display: flex !important; }
+            #game-ui, #game-container, #menu-screen { display: none !important; }
+        }
+
+        /* UI Styling */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.9);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .btn-control {
+            background: linear-gradient(to bottom, rgba(50, 50, 50, 0.8), rgba(20, 20, 20, 0.9));
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            transition: all 0.1s;
+        }
+        .btn-control:active {
+            transform: scale(0.95);
+            border-color: #fbbf24;
+            background: rgba(234, 179, 8, 0.2);
+        }
+
+        #game-container { width: 100vw; height: 100vh; position: absolute; top:0; left:0; z-index:-1; }
+        
+        /* Racing Animations */
+        .animate-pulse-fast { animation: pulse 0.3s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+        
+        .shake-screen { animation: shake 0.5s infinite; }
+        @keyframes shake { 0% { transform: translate(1px, 1px); } 50% { transform: translate(-1px, -1px); } 100% { transform: translate(1px, 1px); } }
+    </style>
+</head>
+<body class="text-white h-screen w-screen flex flex-col bg-black">
+
+    <!-- ROTATE OVERLAY -->
+    <div id="orientation-lock" class="hidden fixed inset-0 z-[100] bg-slate-900 flex-col items-center justify-center text-center p-8">
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-24 w-24 text-yellow-400 mb-4 animate-bounce" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+        </svg>
+        <h2 class="text-2xl font-bold text-white mb-2">MODE BALAP AKTIF</h2>
+        <p class="text-slate-400">Putar HP ke Landscape untuk melihat Cockpit Motor.</p>
+    </div>
+
+    <!-- MAIN MENU -->
+    <div id="menu-screen" class="absolute inset-0 z-[60] flex flex-col items-center justify-center bg-slate-900/95 bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')] overflow-y-auto">
+        <div class="w-full max-w-5xl px-6 flex flex-col md:flex-row gap-12 items-center justify-center h-full py-10">
+            <!-- Left: Branding -->
+            <div class="text-center md:text-left space-y-4 flex-1">
+                <div class="inline-block bg-gradient-to-r from-red-600 to-red-800 text-white font-bold px-4 py-1 rounded-full text-xs tracking-widest mb-2 shadow-lg border border-red-400">COCKPIT EDITION</div>
+                <h1 class="text-6xl md:text-8xl font-tech font-black italic text-white drop-shadow-[0_5px_5px_rgba(0,0,0,0.8)] transform -skew-x-12 leading-tight">
+                    MOTO<span class="text-yellow-400">TECH</span><br><span class="text-4xl md:text-6xl text-blue-500">SIMULATOR</span>
+                </h1>
+                <p class="text-sm md:text-lg text-slate-400 border-l-4 border-yellow-400 pl-4">
+                    Uji Kompetensi Dasar Otomotif & Equipment<br>dengan Sensasi Balap Sirkuit Nyata.
+                </p>
+            </div>
+
+            <!-- Right: Login Form -->
+            <div class="glass-panel p-8 rounded-2xl w-full max-w-md shadow-2xl relative overflow-hidden flex-1 border-t-4 border-blue-500">
+                <h2 class="text-center text-xl font-bold text-white mb-6 tracking-wider flex items-center justify-center gap-2">
+                    <span>👤</span> DATA PEMBALAP
+                </h2>
+
+                <div class="space-y-4 mb-8">
+                    <div id="login-error" class="hidden bg-red-500/20 border border-red-500 text-red-200 text-xs px-3 py-2 rounded text-center font-bold animate-pulse">
+                        ⚠️ Nama Pembalap Wajib Diisi!
+                    </div>
+
+                    <div>
+                        <label class="text-[10px] text-blue-300 font-bold ml-1 uppercase tracking-widest">Nama Lengkap</label>
+                        <input type="text" id="player-name" class="w-full px-4 py-3 rounded bg-slate-800/80 border border-slate-600 focus:border-yellow-400 focus:ring-1 focus:ring-yellow-400 outline-none text-white font-bold placeholder-slate-600 transition-all uppercase">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="text-[10px] text-slate-400 font-bold ml-1 uppercase">Kelas</label>
+                            <input type="text" id="class-name" class="w-full px-3 py-2 rounded bg-slate-800/50 border border-slate-600 focus:border-blue-400 outline-none text-white text-sm">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-slate-400 font-bold ml-1 uppercase">Sekolah</label>
+                            <input type="text" id="school-name" class="w-full px-3 py-2 rounded bg-slate-800/50 border border-slate-600 focus:border-blue-400 outline-none text-white text-sm">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-[10px] text-slate-400 font-bold ml-1 uppercase">Guru Mapel</label>
+                        <input type="text" id="teacher-name" class="w-full px-3 py-2 rounded bg-slate-800/50 border border-slate-600 focus:border-blue-400 outline-none text-white text-sm">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2 mb-6">
+                    <button onclick="selectLevel('easy')" id="btn-easy" class="level-btn py-3 bg-green-900/40 border-2 border-green-600 hover:bg-green-800 rounded-lg text-[10px] font-black uppercase transition hover:scale-105">ROOKIE</button>
+                    <button onclick="selectLevel('medium')" id="btn-medium" class="level-btn py-3 bg-blue-900/40 border-2 border-blue-600 hover:bg-blue-800 rounded-lg text-[10px] font-black uppercase transition hover:scale-105">PRO</button>
+                    <button onclick="selectLevel('hard')" id="btn-hard" class="level-btn py-3 bg-red-900/40 border-2 border-red-600 hover:bg-red-800 rounded-lg text-[10px] font-black uppercase transition hover:scale-105">CHAMPION</button>
+                </div>
+
+                <button onclick="startGame()" class="w-full py-4 bg-yellow-500 hover:bg-yellow-400 text-black rounded-xl font-black text-2xl italic shadow-[0_0_20px_rgba(234,179,8,0.6)] transform active:scale-95 transition-all flex items-center justify-center gap-2">
+                    GAS POL!! 🏍️💨
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- HUD (HEADS UP DISPLAY) -->
+    <div id="game-ui" class="hidden absolute inset-0 pointer-events-none z-20 flex flex-col justify-between p-2">
+        <!-- Top Info -->
+        <div class="flex justify-between items-start w-full px-2 mt-2">
+            <div class="flex gap-2">
+                <div class="bg-black/70 px-4 py-1 rounded border-l-4 border-yellow-500 backdrop-blur">
+                    <div class="text-[9px] text-slate-400 font-bold">POSISI</div>
+                    <div id="rank-display" class="text-2xl font-tech font-bold text-white">1<span class="text-sm text-slate-500">/24</span></div>
+                </div>
+                <div class="bg-black/70 px-4 py-1 rounded border-l-4 border-blue-500 backdrop-blur">
+                    <div class="text-[9px] text-slate-400 font-bold">JARAK</div>
+                    <div id="distance-display" class="text-2xl font-tech font-bold text-white">0%</div>
+                </div>
+            </div>
+            
+            <div id="lap-timer" class="bg-black/70 px-4 py-1 rounded border-r-4 border-red-500 backdrop-blur text-right">
+                <div class="text-[9px] text-slate-400 font-bold">WAKTU</div>
+                <div id="timer-display" class="text-3xl font-tech font-bold text-white tracking-widest">00:00</div>
+            </div>
+        </div>
+
+        <!-- DIAGNOSA ALERT -->
+        <div id="matching-hud" class="hidden absolute top-1/4 left-1/2 transform -translate-x-1/2 bg-black/80 border-2 border-yellow-500 p-4 rounded-xl text-center shadow-[0_0_50px_rgba(234,179,8,0.8)] animate-pulse-fast pointer-events-none z-50">
+            <h3 class="text-yellow-500 font-black text-4xl mb-1 italic font-tech">ENGINE CHECK!</h3>
+            <p id="match-instruct" class="text-white text-sm font-bold bg-yellow-900/50 px-2 rounded uppercase">Tahan Gas di Area Hijau</p>
+            <div class="w-64 h-6 bg-gray-800 rounded mt-2 border border-gray-500 overflow-hidden mx-auto relative">
+                <div id="match-target-zone" class="absolute h-full bg-green-500/30 w-1/3 left-1/3 border-l border-r border-green-500"></div>
+                <div id="match-indicator" class="absolute top-0 bottom-0 w-2 bg-white shadow-[0_0_10px_white] transition-all duration-75" style="left: 0%"></div>
+            </div>
+             <div class="w-64 h-2 bg-gray-900 rounded mt-1 overflow-hidden mx-auto">
+                <div id="match-progress-bar" class="h-full bg-green-500 w-0"></div>
+            </div>
+        </div>
+
+        <!-- CONTROLS -->
+        <div class="flex justify-between items-end w-full pb-4 px-4 pointer-events-auto relative">
+            <!-- Steering -->
+            <div class="flex gap-4">
+                <button id="btn-left" class="btn-control w-20 h-20 md:w-24 md:h-24 rounded-full flex items-center justify-center active:scale-90 shadow-2xl">
+                    <svg class="w-12 h-12 text-white/80" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M15 19l-7-7 7-7"/></svg>
+                </button>
+                <button id="btn-right" class="btn-control w-20 h-20 md:w-24 md:h-24 rounded-full flex items-center justify-center active:scale-90 shadow-2xl">
+                    <svg class="w-12 h-12 text-white/80" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="4" d="M9 5l7 7-7 7"/></svg>
+                </button>
+            </div>
+
+            <!-- Dashboard -->
+            <div class="flex items-end gap-4 relative">
+                 <div class="hidden md:block relative w-64 h-32 bg-black/90 rounded-t-3xl border-t-[6px] border-slate-700 p-2 shadow-2xl overflow-hidden mb-[-10px]">
+                    <div class="absolute inset-0 bg-[radial-gradient(circle_at_bottom,_var(--tw-gradient-stops))] from-slate-800 to-black opacity-90"></div>
+                    <div class="relative z-10 flex flex-col items-center justify-end h-full pb-2">
+                         <!-- RPM Lights -->
+                        <div class="flex gap-1 mb-2">
+                            <div id="rpm-1" class="w-3 h-3 rounded-full bg-green-900 transition-colors duration-75"></div>
+                            <div id="rpm-2" class="w-3 h-3 rounded-full bg-green-900 transition-colors duration-75"></div>
+                            <div id="rpm-3" class="w-3 h-3 rounded-full bg-yellow-900 transition-colors duration-75"></div>
+                            <div id="rpm-4" class="w-3 h-3 rounded-full bg-red-900 transition-colors duration-75"></div>
+                        </div>
+                        <div class="text-6xl font-tech font-bold text-white leading-none" id="speed-text">0</div>
+                        <div class="text-xs text-slate-500 font-bold tracking-widest">KM/H</div>
+                    </div>
+                </div>
+
+                <button id="btn-gas" class="btn-control w-32 h-32 rounded-full flex flex-col items-center justify-center active:scale-95 shadow-[0_0_40px_rgba(220,38,38,0.5)] border-4 border-red-900/50 bg-gradient-to-t from-red-900 to-red-600 group z-10">
+                    <span class="text-4xl font-black italic text-white drop-shadow-md group-active:text-yellow-300">GAS</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CANVAS LAYER -->
+    <canvas id="gameCanvas" class="fixed inset-0 w-full h-full block bg-slate-900 z-0"></canvas>
+
+    <!-- QUESTION MODAL -->
+    <div id="question-modal" class="hidden fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4">
+        <div class="bg-slate-800 rounded-3xl w-full max-w-5xl border-2 border-blue-500 flex flex-col md:flex-row overflow-hidden shadow-[0_0_100px_rgba(59,130,246,0.3)] animate-bounce-in max-h-[90vh]">
+            <div class="w-full md:w-1/3 bg-gradient-to-br from-blue-900 to-black p-8 flex flex-col justify-center items-center text-center border-b md:border-r border-slate-600">
+                <div class="text-7xl mb-4 animate-pulse">👨‍🔧</div>
+                <h2 class="text-3xl font-bold text-white mb-2 font-tech">MEKANIK CHECK</h2>
+                <p class="text-blue-200 text-sm">Jawab benar untuk melanjutkan balapan dengan kecepatan penuh!</p>
+                <div id="feedback-box" class="hidden mt-6 p-4 bg-red-600 rounded-xl text-white font-bold text-sm shadow-lg border-2 border-red-400"></div>
+            </div>
+            <div class="w-full md:w-2/3 p-8 bg-slate-800">
+                <div class="flex justify-between mb-6">
+                    <span id="q-category" class="text-xs font-bold text-black bg-yellow-400 px-3 py-1 rounded-full uppercase tracking-wider">MESIN</span>
+                    <span class="text-xs text-slate-500 font-mono">CODE: ENG-01</span>
+                </div>
+                <h3 id="q-text" class="text-2xl font-bold text-white mb-8 leading-snug">Pertanyaan...</h3>
+                <div id="q-options" class="grid grid-cols-1 gap-4"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CERTIFICATE VIEW -->
+    <div id="certificate-view" class="hidden fixed inset-0 z-50 bg-white text-black flex flex-col items-center justify-center p-4 overflow-auto">
+        <div id="cert-content" class="w-full max-w-4xl bg-[url('https://www.transparenttextures.com/patterns/cream-paper.png')] p-10 border-[16px] border-double border-slate-900 relative shadow-2xl transform scale-90 md:scale-100 origin-top">
+            <div class="absolute top-0 left-0 w-20 h-20 border-t-[8px] border-l-[8px] border-yellow-600"></div>
+            <div class="absolute bottom-0 right-0 w-20 h-20 border-b-[8px] border-r-[8px] border-yellow-600"></div>
+            
+            <div class="text-center">
+                <div class="mb-4"><span class="text-6xl">🏆</span></div>
+                <h1 class="text-6xl font-black text-slate-900 font-tech mb-2 tracking-tighter">SERTIFIKAT KOMPETENSI</h1>
+                <p class="text-xl text-slate-500 uppercase tracking-[0.5em] mb-10 font-bold">MOTO TECH RACER</p>
+                
+                <p class="italic text-slate-600 text-lg">Diberikan kepada siswa:</p>
+                <h2 id="cert-name" class="text-6xl font-script text-blue-800 my-6 border-b-4 border-yellow-400 inline-block px-12 pb-2">Nama Siswa</h2>
+                
+                <div class="flex justify-center gap-16 my-8 font-bold text-slate-800 text-lg border-t border-b border-slate-200 py-4">
+                    <div class="text-center">
+                        <div class="text-xs text-slate-400 tracking-widest mb-1">KELAS</div>
+                        <div id="cert-class" class="border-b-2 border-slate-300 pb-1">X TKR</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-xs text-slate-400 tracking-widest mb-1">SEKOLAH</div>
+                        <div id="cert-school" class="border-b-2 border-slate-300 pb-1">SMK BISA</div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-6 mb-8">
+                    <div class="bg-blue-50 p-4 rounded border border-blue-200">
+                        <div class="text-xs text-slate-400 uppercase">Skor</div>
+                        <div id="cert-score" class="text-3xl font-black text-blue-700">0</div>
+                    </div>
+                    <div class="bg-yellow-50 p-4 rounded border border-yellow-200">
+                        <div class="text-xs text-slate-400 uppercase">Predikat</div>
+                        <div id="cert-grade" class="text-3xl font-black text-yellow-600">A</div>
+                    </div>
+                    <div id="cert-status-box" class="bg-green-50 p-4 rounded border border-green-200">
+                        <div class="text-xs text-slate-400 uppercase">Status</div>
+                        <div id="cert-status" class="text-2xl font-bold text-green-700 mt-1">LULUS</div>
+                    </div>
+                </div>
+
+                <div class="flex justify-between items-end px-10 mt-8">
+                    <div class="text-center opacity-60">
+                        <div class="w-20 h-20 bg-slate-900 text-white flex items-center justify-center text-xs mx-auto mb-2 font-mono">QR CODE</div>
+                        <div class="text-[10px] tracking-widest">VERIFIED SYSTEM</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="mb-6 text-sm text-slate-500 italic">Jakarta, <span id="cert-date">2024</span></div>
+                        <div class="font-script text-3xl text-slate-800 transform -rotate-3" id="cert-teacher">Pak Guru</div>
+                        <div class="h-1 w-40 bg-slate-900 mx-auto mt-1"></div>
+                        <div class="text-xs font-bold mt-1 text-slate-500">INSTRUKTUR</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="mt-6 flex gap-4 no-print pb-12">
+            <button id="btn-download" onclick="downloadPDF(this)" class="bg-blue-600 text-white px-10 py-4 rounded-xl font-bold shadow-xl hover:bg-blue-700 flex items-center gap-3 transition transform hover:scale-105">
+                📄 SIMPAN PDF
+            </button>
+            <button onclick="location.reload()" class="bg-slate-800 text-white px-10 py-4 rounded-xl font-bold shadow-xl hover:bg-slate-700 transition transform hover:scale-105">
+                🔄 MAIN LAGI
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // --- DATA SOAL ---
+        const questions = [
+            { cat: "Hand Tools", q: "Alat untuk membuka baut macet?", ans: ["Kunci Pas", "Kunci Ring", "Kunci Inggris", "Kunci Soket"], cor: 3, tip: "Kunci Soket paling kuat cengkramannya." },
+            { cat: "Mesin", q: "Fungsi utama Piston?", ans: ["Menghasilkan api", "Menerima tekanan", "Mengatur klep", "Mendinginkan"], cor: 1, tip: "Piston bergerak naik turun karena tekanan." },
+            { cat: "Alat Ukur", q: "Mengukur celah busi pakai?", ans: ["Feeler Gauge", "Mistar", "Jangka Sorong", "Micrometer"], cor: 0, tip: "Feeler gauge adalah bilah tipis." },
+            { cat: "Kelistrikan", q: "Sumber arus saat mesin mati?", ans: ["Spul", "Kiprok", "Aki (Baterai)", "Koil"], cor: 2, tip: "Aki menyimpan listrik." },
+            { cat: "Power Tools", q: "Alat buka baut roda cepat?", ans: ["Bor", "Impact Wrench", "Gerinda", "Sander"], cor: 1, tip: "Impact Wrench pakai angin." },
+            { cat: "Safety", q: "Lindungi mata saat gerinda?", ans: ["Topi", "Sarung Tangan", "Kacamata (Goggles)", "Masker"], cor: 2, tip: "Goggles melindungi dari percikan." },
+            { cat: "Equipment", q: "Angkat mobil servis bawah?", ans: ["Dongkrak", "Jack Stand", "Car Lift", "Crane"], cor: 2, tip: "Car Lift mengangkat tinggi." },
+            { cat: "Rem", q: "Cairan rem hidrolik?", ans: ["Air", "Minyak Rem (DOT)", "Oli Mesin", "Bensin"], cor: 1, tip: "Minyak rem khusus (DOT)." },
+            { cat: "Hand Tools", difficulty: "easy", question: "Fungsi Tang Kombinasi?", options: ["Hanya memotong", "Jepit & Potong", "Buka Baut Roda", "Ukur Busi"], correct: 1, tip: "Tang kombinasi serbaguna." },
+            { category: "Mesin", difficulty: "medium", question: "Pengubah gerak naik-turun jadi putar?", options: ["Noken As", "Klep", "Kruk As (Crankshaft)", "Rantai"], correct: 2, tip: "Kruk As mengubah translasi ke rotasi." }
+        ];
+
+        // --- GLOBAL VARS ---
+        let canvas, ctx, gameW, gameH;
+        let gameState = 'MENU'; 
+        let speed = 0, maxSpeed = 200;
+        let distance = 0, score = 0, timeRemaining = 0, totalDist = 0;
+        let playerX = 0, playerLean = 0, roadCurve = 0;
+        
+        let gasPressed = false, leftPressed = false, rightPressed = false;
+        let roadObjects = [], sceneryObjects = [], opponents = [];
+        let horizonY = 0;
+        let matchMin=0, matchMax=0, matchVal=0;
+        
+        // Level Params
+        let checkInt = 200, matchFill = 2.0, obstacleRate = 0.02;
+        let pName="", pSchool="", pClass="", pTeacher="";
+        
+        // Audio
+        let audioCtx, engineOsc, engineGain;
+        let gameInterval, timerInterval;
+
+        window.onload = () => {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d', { alpha: false });
+            resize();
+            window.addEventListener('resize', resize);
+            setupControls();
+            
+            const dateEl = document.getElementById('cert-date');
+            if(dateEl) dateEl.innerText = new Date().toLocaleDateString('id-ID');
+            selectLevel('easy'); 
+            requestAnimationFrame(loop);
+        };
+
+        function resize() {
+            if(canvas) {
+                gameW = canvas.width = window.innerWidth;
+                gameH = canvas.height = window.innerHeight;
+                horizonY = gameH * 0.45;
+            }
+        }
+
+        function safeText(id, text) {
+            const el = document.getElementById(id);
+            if (el) el.innerText = text;
+        }
+
+        function selectLevel(lvl) {
+            document.querySelectorAll('.level-btn').forEach(b => b.classList.remove('ring-4', 'ring-yellow-400'));
+            const btn = document.getElementById(`btn-${lvl}`);
+            if(btn) btn.classList.add('ring-4', 'ring-yellow-400');
+            
+            if(lvl === 'easy') { 
+                totalDist=1000; timeRemaining=600; maxSpeed=150; 
+                matchFill=5.0; checkInt=150; obstacleRate=0.01; 
+                // EASY: 30-70 km/h is the sweet spot (Middle RPM)
+                matchMin = 30; matchMax = 80;
+            } else if(lvl === 'medium') { 
+                totalDist=2500; timeRemaining=300; maxSpeed=200; 
+                matchFill=3.0; checkInt=300; obstacleRate=0.03; 
+                matchMin = 50; matchMax = 90;
+            } else { 
+                totalDist=4000; timeRemaining=200; maxSpeed=240; 
+                matchFill=2.0; checkInt=500; obstacleRate=0.05; 
+                matchMin = 70; matchMax = 100;
+            }
+        }
+
+        function startGame() {
+            const playerEl = document.getElementById('player-name');
+            const n = playerEl ? playerEl.value : "";
+            
+            if(!n) { 
+                const err = document.getElementById('login-error');
+                if(err) err.classList.remove('hidden');
+                return; 
+            }
+            pName = n;
+            
+            const schoolEl = document.getElementById('school-name');
+            pSchool = schoolEl ? schoolEl.value : "SMK";
+            const classEl = document.getElementById('class-name');
+            pClass = classEl ? classEl.value : "-";
+            const teacherEl = document.getElementById('teacher-name');
+            pTeacher = teacherEl ? teacherEl.value : "-";
+
+            document.getElementById('menu-screen').classList.add('hidden');
+            document.getElementById('game-ui').classList.remove('hidden');
+            
+            initAudio();
+            gameState = 'RACING';
+            score = 0; distance = 0; speed = 0;
+            roadObjects=[]; sceneryObjects=[]; opponents=[];
+            
+            if(gameInterval) clearInterval(gameInterval);
+            gameInterval = setInterval(gameLogic, 1000/60);
+            if(timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(timerTick, 1000);
+        }
+
+        function timerTick() {
+            if(gameState === 'RACING' || gameState === 'MATCHING') {
+                if(timeRemaining > 0) timeRemaining--;
+                else endGame(false);
+                let m = Math.floor(timeRemaining/60);
+                let s = timeRemaining%60;
+                safeText('timer-display', `${m}:${s<10?'0'+s:s}`);
+            }
+        }
+
+        function gameLogic() {
+            if(gameState === 'RACING') {
+                updateAudio();
+                if(gasPressed && speed < maxSpeed) speed += 1.0;
+                else if(speed > 0) speed -= 0.5;
+                if(speed < 0) speed = 0;
+
+                if(speed > 10) {
+                    if(leftPressed && playerX > -1.5) { playerX -= 0.06; playerLean = -40; }
+                    else if(rightPressed && playerX < 1.5) { playerX += 0.06; playerLean = 40; }
+                    else playerLean *= 0.8; 
+                }
+
+                let step = speed * 0.05;
+                distance += step;
+
+                if(Math.random() < 0.05 && speed > 50) spawnScenery();
+                if(Math.random() < obstacleRate && speed > 50) spawnRoadObj();
+                if(Math.random() < 0.015 && speed > 80) spawnOpponent();
+
+                updateEntities(sceneryObjects, step);
+                updateEntities(roadObjects, step, true);
+                updateOpponents(step);
+
+                if(distance % checkInt < 5 && distance > 50 && speed > 30) startMatching();
+                if(distance >= totalDist) endGame(true);
+
+            } else if(gameState === 'MATCHING') {
+                // Logic Diagnosa: Tahan Gas Sedikit
+                if(gasPressed) speed += 1.5; else speed -= 2; // Naik pelan, turun cepat
+                if(speed < 0) speed = 0;
+                updateAudio();
+                
+                // Update Visual Indicator
+                const indicator = document.getElementById('match-indicator');
+                const rangeWidth = 250; // Approximated width of bar
+                const pct = Math.min(100, (speed / 150) * 100); 
+                indicator.style.left = pct + "%";
+
+                // Green Zone Check
+                if(speed >= matchMin && speed <= matchMax) {
+                    matchVal += matchFill; // Isi bar progress
+                } else {
+                    matchVal -= 0.5; // Turun pelan jika keluar zona
+                }
+                
+                if(matchVal < 0) matchVal = 0;
+                if(matchVal >= 100) triggerQuestion();
+
+                const bar = document.getElementById('match-progress-bar');
+                if(bar) bar.style.width = matchVal + "%";
+            }
+
+            safeText('distance-display', Math.floor((distance/totalDist)*100) + "%");
+            safeText('score-display', score);
+            safeText('speed-text', Math.floor(speed));
+            
+            const rpmPct = speed/maxSpeed;
+            document.getElementById('rpm-1').className = `w-3 h-3 rounded-full transition ${rpmPct>0.2 ? 'bg-green-500 shadow-[0_0_10px_lime]' : 'bg-green-900'}`;
+            document.getElementById('rpm-2').className = `w-3 h-3 rounded-full transition ${rpmPct>0.5 ? 'bg-green-500 shadow-[0_0_10px_lime]' : 'bg-green-900'}`;
+            document.getElementById('rpm-3').className = `w-3 h-3 rounded-full transition ${rpmPct>0.7 ? 'bg-yellow-400 shadow-[0_0_10px_yellow]' : 'bg-yellow-900'}`;
+            document.getElementById('rpm-4').className = `w-3 h-3 rounded-full transition ${rpmPct>0.9 ? 'bg-red-500 shadow-[0_0_10px_red]' : 'bg-red-900'}`;
+        }
+
+        function updateEntities(list, step, collision) {
+            for(let i=list.length-1; i>=0; i--) {
+                let o = list[i];
+                o.z -= step;
+                if(collision && o.z < 10 && o.z > 0 && Math.abs(o.x - playerX) < 0.6) {
+                    if(o.type === 'coin') { score += 100; playSound('coin'); }
+                    else { 
+                        speed *= 0.6; 
+                        playSound('hit'); 
+                        const msg = document.getElementById('center-msg');
+                        if(msg) { msg.classList.remove('hidden'); setTimeout(() => msg.classList.add('hidden'), 1000); }
+                    }
+                    list.splice(i, 1);
+                } else if(o.z < -10) list.splice(i, 1);
+            }
+        }
+
+        function updateOpponents(step) {
+            for(let i=opponents.length-1; i>=0; i--) {
+                let o = opponents[i];
+                let relSpeed = step - (o.spd * 0.05);
+                o.z -= relSpeed;
+                o.x += Math.sin(Date.now()/200 + i)*0.01; 
+
+                if(o.z < 10 && o.z > 0 && Math.abs(o.x - playerX) < 0.6) {
+                    speed *= 0.5; 
+                    playSound('hit');
+                    opponents.splice(i, 1);
+                } else if(o.z < -20) {
+                    if(!o.passed) { score += 200; o.passed=true; playSound('coin'); }
+                    opponents.splice(i, 1);
+                }
+            }
+        }
+
+        function spawnScenery() {
+            let side = Math.random() < 0.5 ? -1 : 1;
+            let type = Math.random() < 0.3 ? 'tree' : (Math.random() < 0.6 ? 'grandstand' : 'mountain');
+            let dist = (type==='mountain') ? 20 : 2 + Math.random()*2;
+            sceneryObjects.push({ x: side*dist, z: 100, type: type });
+        }
+        function spawnRoadObj() {
+            let type = Math.random()<0.5 ? 'cone' : 'coin';
+            roadObjects.push({ x: (Math.random()*2)-1, z: 100, type: type });
+        }
+        function spawnOpponent() {
+            opponents.push({ x: (Math.random()*1.5)-0.75, z: 100, spd: maxSpeed*0.7, passed:false });
+        }
+
+        function startMatching() {
+            gameState = 'MATCHING';
+            matchVal = 0;
+            // Setup Visual Zones for HUD
+            const targetZone = document.getElementById('match-target-zone');
+            
+            // Calculate percentage position for Green Zone (e.g., 20% to 50% speed)
+            const minPct = (matchMin / 150) * 100;
+            const widthPct = ((matchMax - matchMin) / 150) * 100;
+            
+            targetZone.style.left = minPct + "%";
+            targetZone.style.width = widthPct + "%";
+
+            document.getElementById('matching-hud').classList.remove('hidden');
+        }
+
+        function triggerQuestion() {
+            gameState = 'QUESTION';
+            document.getElementById('matching-hud').classList.add('hidden');
+            let qIndex = Math.floor(Math.random() * questions.length);
+            let q = questions[qIndex];
+            if(!q.q && q.question) q = { cat: q.category, q: q.question, ans: q.options, cor: q.correct, tip: q.tip };
+            if(!Array.isArray(q.ans) && Array.isArray(q.options)) q.ans = q.options;
+
+            safeText('q-category', q.cat);
+            safeText('q-text', q.q);
+            
+            const div = document.getElementById('q-options');
+            div.innerHTML = '';
+            if(q.ans) {
+                q.ans.forEach((ans, i) => {
+                    let btn = document.createElement('button');
+                    btn.className = "w-full text-left p-4 rounded-xl bg-slate-700/50 border border-slate-500 text-white font-bold mb-2 transition hover:bg-blue-600";
+                    btn.innerText = ans;
+                    btn.onclick = () => {
+                        if(i === q.cor) {
+                            score += 500;
+                            setTimeout(() => {
+                                document.getElementById('question-modal').classList.add('hidden');
+                                gameState = 'RACING';
+                                speed = 60; 
+                            }, 500);
+                        } else {
+                            score = Math.max(0, score-100);
+                            const fb = document.getElementById('feedback-box');
+                            fb.innerText = "SALAH! " + q.tip;
+                            fb.classList.remove('hidden');
+                        }
+                    };
+                    div.appendChild(btn);
+                });
+            }
+            document.getElementById('feedback-box').classList.add('hidden');
+            document.getElementById('question-modal').classList.remove('hidden');
+        }
+
+        function endGame(win) {
+            gameState = 'CERTIFICATE';
+            document.getElementById('game-ui').classList.add('hidden');
+            document.getElementById('certificate-view').classList.remove('hidden');
+            
+            safeText('cert-name', pName);
+            safeText('cert-school', pSchool);
+            safeText('cert-class', pClass);
+            safeText('cert-teacher', pTeacher);
+            safeText('cert-score', score);
+            safeText('cert-grade', win ? (score > 3000 ? "A" : "B") : "D");
+            safeText('cert-time', "Selesai");
+            
+            const statusBox = document.getElementById('cert-status-box');
+            const statusText = document.getElementById('cert-status');
+            if(win) {
+                statusBox.className = "bg-green-50 p-4 rounded border border-green-200";
+                statusText.innerText = "LULUS";
+                statusText.className = "text-2xl font-bold text-green-700 mt-1";
+            } else {
+                statusBox.className = "bg-red-50 p-4 rounded border border-red-200";
+                statusText.innerText = "GAGAL";
+                statusText.className = "text-2xl font-bold text-red-700 mt-1";
+            }
+        }
+
+        async function downloadPDF(btn) {
+            const originalText = btn.innerText;
+            btn.innerText = "Processing...";
+            const el = document.getElementById('cert-content');
+            try {
+                const canvas = await html2canvas(el, { scale: 2 });
+                const img = canvas.toDataURL('image/png');
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF('l', 'mm', 'a4');
+                pdf.addImage(img, 'PNG', 10, 10, 277, 190);
+                pdf.save(`Sertifikat_${pName.replace(/\s+/g, '_')}.pdf`);
+            } catch(e) { alert("Gagal download otomatis."); }
+            btn.innerText = originalText;
+        }
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                engineOsc = audioCtx.createOscillator();
+                engineGain = audioCtx.createGain();
+                engineOsc.type = 'sawtooth';
+                engineOsc.frequency.value = 50;
+                engineGain.gain.value = 0;
+                engineOsc.connect(engineGain);
+                engineGain.connect(audioCtx.destination);
+                engineOsc.start();
+            }
+        }
+
+        function updateAudio() {
+            if(!audioCtx) return;
+            const pitch = 60 + (speed * 2);
+            engineOsc.frequency.setTargetAtTime(pitch, audioCtx.currentTime, 0.1);
+            let vol = speed > 5 ? 0.1 : 0.05;
+            engineGain.gain.setTargetAtTime(vol + (Math.random()*0.02), audioCtx.currentTime, 0.1);
+        }
+
+        function playSound(type) {
+            if(!audioCtx) return;
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain); gain.connect(audioCtx.destination);
+
+            if(type === 'coin') {
+                osc.type='sine'; osc.frequency.setValueAtTime(1200, now); osc.frequency.linearRampToValueAtTime(1800, now+0.1);
+                gain.gain.setValueAtTime(0.1, now); gain.gain.linearRampToValueAtTime(0, now+0.2);
+                osc.start(); osc.stop(now+0.2);
+            } else if (type === 'hit') {
+                osc.type='square'; osc.frequency.setValueAtTime(100, now);
+                gain.gain.setValueAtTime(0.2, now); gain.gain.linearRampToValueAtTime(0, now+0.3);
+                osc.start(); osc.stop(now+0.3);
+            } else if (type === 'match') {
+                osc.type='triangle'; osc.frequency.setValueAtTime(400 + (matchVal * 5), now);
+                gain.gain.setValueAtTime(0.05, now); gain.gain.linearRampToValueAtTime(0, now+0.1);
+                osc.start(); osc.stop(now+0.1);
+            }
+        }
+
+        function setupControls() {
+            const press = (key) => {
+                if(key==='gas') gasPressed = true;
+                if(key==='left') leftPressed = true;
+                if(key==='right') rightPressed = true;
+            }
+            const release = (key) => {
+                if(key==='gas') gasPressed = false;
+                if(key==='left') leftPressed = false;
+                if(key==='right') rightPressed = false;
+            }
+            ['btn-gas', 'btn-left', 'btn-right'].forEach(id => {
+                let k = id.split('-')[1];
+                let el = document.getElementById(id);
+                el.addEventListener('touchstart', (e)=>{ e.preventDefault(); press(k); });
+                el.addEventListener('touchend', (e)=>{ e.preventDefault(); release(k); });
+                el.addEventListener('mousedown', ()=>{ press(k); });
+                el.addEventListener('mouseup', ()=>{ release(k); });
+            });
+            window.addEventListener('keydown', (e) => {
+                if(e.code==='ArrowUp'||e.code==='Space') gasPressed=true;
+                if(e.code==='ArrowLeft') leftPressed=true;
+                if(e.code==='ArrowRight') rightPressed=true;
+            });
+            window.addEventListener('keyup', (e) => {
+                if(e.code==='ArrowUp'||e.code==='Space') gasPressed=false;
+                if(e.code==='ArrowLeft') leftPressed=false;
+                if(e.code==='ArrowRight') rightPressed=false;
+            });
+        }
+
+        function loop() {
+            if(!ctx || !gameW) { requestAnimationFrame(loop); return; }
+
+            ctx.fillStyle = "#333"; ctx.fillRect(0,0,gameW,gameH);
+            let grd = ctx.createLinearGradient(0,0,0,horizonY);
+            grd.addColorStop(0, "#0ea5e9"); grd.addColorStop(1, "#bae6fd");
+            ctx.fillStyle = grd; ctx.fillRect(0,0,gameW,horizonY);
+
+            drawMountains();
+
+            ctx.fillStyle = "#15803d"; ctx.fillRect(0, horizonY, gameW, gameH-horizonY);
+
+            ctx.fillStyle = "#334155";
+            ctx.beginPath();
+            ctx.moveTo(gameW/2 - 20, horizonY); ctx.lineTo(gameW/2 + 20, horizonY);
+            ctx.lineTo(gameW*1.5 + (playerX * -200), gameH*1.5); 
+            ctx.lineTo(gameW*-0.5 + (playerX * -200), gameH*1.5);
+            ctx.fill();
+
+            ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 4; ctx.beginPath();
+            ctx.moveTo(gameW/2, horizonY); ctx.lineTo(gameW/2 + (playerX * -200), gameH);
+            ctx.setLineDash([40, 40]); ctx.lineDashOffset = -(Date.now() * speed/40);
+            ctx.stroke(); ctx.setLineDash([]);
+
+            let all = [...sceneryObjects, ...roadObjects, ...opponents];
+            all.sort((a,b) => b.z - a.z);
+
+            all.forEach(o => {
+                if(o.z <= 0.1) return;
+                let scale = 100 / o.z;
+                let screenX = (gameW/2) + (o.x - playerX) * scale * (gameW/2);
+                let screenY = horizonY + scale * (gameH - horizonY);
+                let size = scale * gameW * 0.15;
+
+                if(o.type==='tree') drawSimplePoly(screenX, screenY, size, '#15803d', 'triangle');
+                else if(o.type==='grandstand') drawSimplePoly(screenX, screenY, size, '#b91c1c', 'rect');
+                else if(o.type==='mountain') drawSimplePoly(screenX, screenY, size*3, '#475569', 'triangle');
+                else if(o.type==='cone') drawSimplePoly(screenX, screenY, size*0.5, '#f97316', 'triangle');
+                else if(o.type==='coin') drawCircle(screenX, screenY, size*0.3, '#eab308');
+                else if(o.speed) drawRival(screenX, screenY, size);
+            });
+
+            drawCockpit();
+            requestAnimationFrame(loop);
+        }
+
+        function drawMountains() {
+            ctx.fillStyle = "#64748b";
+            ctx.beginPath();
+            ctx.moveTo(0, horizonY);
+            for(let i=0; i<=gameW; i+=50) {
+                ctx.lineTo(i, horizonY - 20 - Math.sin(i*0.01 + playerX)*30);
+            }
+            ctx.lineTo(gameW, horizonY);
+            ctx.fill();
+        }
+
+        function drawSimplePoly(x, y, s, color, shape) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            if(shape==='triangle') { ctx.moveTo(x, y-s); ctx.lineTo(x+s/2, y); ctx.lineTo(x-s/2, y); }
+            else if(shape==='rect') { ctx.fillRect(x-s, y-s, s*2, s); return; }
+            ctx.fill();
+        }
+        function drawCircle(x, y, r, c) {
+            ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y-r, r, 0, Math.PI*2); ctx.fill();
+        }
+        function drawRival(x, y, s) {
+            ctx.fillStyle = "#2563eb"; ctx.fillRect(x-s/4, y-s*0.8, s/2, s*0.8);
+            ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y-s*0.9, s/5, 0, Math.PI*2); ctx.fill();
+        }
+
+        function drawCockpit() {
+            let cx = gameW / 2;
+            let cy = gameH;
+            let scale = gameW / 1000;
+
+            ctx.save();
+            let shakeX = (Math.random() - 0.5) * (speed/20);
+            let shakeY = (Math.random() - 0.5) * (speed/20);
+            ctx.translate(shakeX, shakeY);
+
+            ctx.fillStyle = "rgba(100, 200, 255, 0.1)";
+            ctx.strokeStyle = "rgba(255,255,255,0.3)";
+            ctx.lineWidth = 5;
+            ctx.beginPath();
+            ctx.moveTo(0, cy); 
+            ctx.quadraticCurveTo(cx, cy - 400*scale, gameW, cy);
+            ctx.fill(); ctx.stroke();
+
+            ctx.fillStyle = "#111";
+            ctx.beginPath();
+            ctx.roundRect(cx - 150*scale, cy - 120*scale, 300*scale, 120*scale, 10);
+            ctx.fill();
+            
+            ctx.fillStyle = "#0f172a";
+            ctx.fillRect(cx - 130*scale, cy - 100*scale, 260*scale, 80*scale);
+            ctx.fillStyle = "#00ff00";
+            ctx.font = `bold ${60*scale}px monospace`;
+            ctx.textAlign = "center";
+            ctx.fillText(Math.floor(speed), cx, cy - 40*scale);
+            ctx.font = `${20*scale}px sans-serif`;
+            ctx.fillText("KM/H", cx, cy - 20*scale);
+            
+            ctx.fillStyle = "#333";
+            ctx.fillRect(cx - 120*scale, cy - 90*scale, 240*scale, 10*scale);
+            ctx.fillStyle = speed > 150 ? "#ef4444" : "#eab308";
+            ctx.fillRect(cx - 120*scale, cy - 90*scale, (speed/maxSpeed)*240*scale, 10*scale);
+
+            let steerX = playerLean * 2 * scale; 
+            
+            ctx.strokeStyle = "#333"; ctx.lineWidth = 20*scale; ctx.lineCap = "round";
+            ctx.beginPath(); ctx.moveTo(0 - steerX, cy); ctx.lineTo(cx - 200*scale - steerX, cy - 50*scale); ctx.stroke();
+            ctx.strokeStyle = "#000"; ctx.lineWidth = 25*scale;
+            ctx.beginPath(); ctx.moveTo(cx - 280*scale - steerX, cy - 30*scale); ctx.lineTo(cx - 200*scale - steerX, cy - 50*scale); ctx.stroke();
+            ctx.fillStyle = "#1d4ed8"; ctx.beginPath(); ctx.arc(cx - 240*scale - steerX, cy - 40*scale, 35*scale, 0, Math.PI*2); ctx.fill();
+
+            ctx.strokeStyle = "#333"; ctx.lineWidth = 20*scale;
+            ctx.beginPath(); ctx.moveTo(gameW - steerX, cy); ctx.lineTo(cx + 200*scale - steerX, cy - 50*scale); ctx.stroke();
+            ctx.strokeStyle = "#000"; ctx.lineWidth = 25*scale;
+            ctx.beginPath(); ctx.moveTo(cx + 280*scale - steerX, cy - 30*scale); ctx.lineTo(cx + 200*scale - steerX, cy - 50*scale); ctx.stroke();
+            let gasTwist = gasPressed ? 20*scale : 0;
+            ctx.fillStyle = "#1d4ed8"; ctx.beginPath(); ctx.arc(cx + 240*scale - steerX, cy - 40*scale + gasTwist, 35*scale, 0, Math.PI*2); ctx.fill();
+
+            ctx.restore();
+        }
+    </script>
+</body>
+</html>
